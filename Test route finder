@@ -1,0 +1,40 @@
+import unittest
+from route_finder import GRAPH, ONE_WAY_EDGES, bfs, dijkstra, is_valid_route, route_distance
+
+class RouteTests(unittest.TestCase):
+    def test_routes_are_valid(self):
+        for algo in (bfs, dijkstra):
+            p = algo(GRAPH, "Town Hall", "Riverton Hospital")
+            self.assertTrue(is_valid_route(GRAPH, p))
+            self.assertEqual(p[0], "Town Hall"); self.assertEqual(p[-1], "Riverton Hospital")
+    def test_no_route(self):
+        for algo in (bfs, dijkstra):
+            self.assertIsNone(algo(GRAPH, "Town Hall", "Hillside Farm"))
+    def test_same_node(self):
+        self.assertEqual(bfs(GRAPH, "Town Hall", "Town Hall"), ["Town Hall"])
+    def test_dijkstra_not_longer_than_bfs(self):
+        b = bfs(GRAPH, "Town Hall", "Sports Complex")
+        d = dijkstra(GRAPH, "Town Hall", "Sports Complex")
+        self.assertLessEqual(route_distance(GRAPH, d), route_distance(GRAPH, b))
+
+    def test_one_way_not_reversible(self):
+        self.assertNotIn("Central Plaza", GRAPH["Public Library"])
+        self.assertIn("Public Library", GRAPH["Central Plaza"])
+
+    def test_direction_changes_route(self):
+        fwd = dijkstra(GRAPH, "Central Plaza", "Public Library")
+        back = dijkstra(GRAPH, "Public Library", "Central Plaza")
+        self.assertEqual(fwd, ["Central Plaza", "Public Library"])
+        self.assertEqual(back, ["Public Library", "Town Hall", "Central Plaza"])
+        self.assertTrue(is_valid_route(GRAPH, back))
+
+    def test_illegal_wrong_way_route_rejected(self):
+        self.assertFalse(is_valid_route(GRAPH, ["Public Library", "Central Plaza"]))
+
+    def test_every_one_way_destination_is_reachable_both_ways(self):
+        for a, b, _ in ONE_WAY_EDGES:
+            self.assertIsNotNone(bfs(GRAPH, a, b))
+            self.assertIsNotNone(bfs(GRAPH, b, a))
+
+if __name__ == "__main__":
+    unittest.main()
