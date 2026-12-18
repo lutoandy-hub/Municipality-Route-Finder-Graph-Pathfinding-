@@ -1,0 +1,147 @@
+"""Municipality Route Finder - console app using graph pathfinding.
+
+Algorithms: Breadth-First Search (fewest stops) and Dijkstra (shortest distance).
+Run:  python route_finder.py
+"""
+import heapq
+from collections import deque
+
+# ---------------------------------------------------------------- graph data
+# Two-way streets: usable in both directions (distance in km). Fictional town of "Riverton".
+TWO_WAY_EDGES = [
+    ("Town Hall", "Public Market", 0.8),
+    ("Town Hall", "Central Plaza", 0.5),
+    ("Town Hall", "Police Station", 0.6),
+    ("Central Plaza", "St. Anne Church", 0.4),
+    ("Public Market", "Fire Station", 0.9),
+    ("Bus Terminal", "Riverton High School", 1.5),
+    ("Bus Terminal", "Sports Complex", 2.0),
+    ("Public Library", "Riverton High School", 1.1),
+    ("Public Library", "Health Center", 1.0),
+    ("Health Center", "Riverton Hospital", 0.9),
+    ("Fire Station", "Riverton Hospital", 1.6),
+    ("Sports Complex", "Riverton Hospital", 1.4),
+    # Separate cluster, not connected to the main town (shows "no route" case)
+    ("Hillside Farm", "Hillside Chapel", 0.7),
+]
+
+# One-way streets: (from, to, km). Traffic may only travel from -> to.
+ONE_WAY_EDGES = [
+    ("Central Plaza", "Public Library", 0.7),
+    ("Public Library", "Town Hall", 0.9),        # return loop for the one-way above
+    ("Public Market", "Bus Terminal", 1.2),
+    ("Bus Terminal", "Fire Station", 1.0),       # return loop for the one-way above
+    ("Police Station", "Health Center", 1.3),
+]
+
+def build_graph(two_way, one_way):
+    """Directed adjacency dict. Two-way streets add an edge in each direction."""
+    graph = {}
+    for a, b, w in two_way:
+        graph.setdefault(a, {})[b] = w
+        graph.setdefault(b, {})[a] = w
+    for a, b, w in one_way:
+        graph.setdefault(a, {})[b] = w
+        graph.setdefault(b, {})        # make sure every location is a key
+    return graph
+
+GRAPH = build_graph(TWO_WAY_EDGES, ONE_WAY_EDGES)
+
+# ---------------------------------------------------------------- algorithms
+def bfs(graph, start, goal):
+    """Fewest-hops route. Returns a list of nodes or None."""
+    queue = deque([start])
+    parent = {start: None}
+    while queue:
+        node = queue.popleft()
+        if node == goal:
+            return _rebuild(parent, goal)
+        for nxt in sorted(graph[node]):
+            if nxt not in parent:
+                parent[nxt] = node
+                queue.append(nxt)
+    return None
+
+def dijkstra(graph, start, goal):
+    """Shortest-distance route. Returns a list of nodes or None."""
+    dist = {start: 0.0}
+    parent = {start: None}
+    heap = [(0.0, start)]
+    done = set()
+    while heap:
+        d, node = heapq.heappop(heap)
+        if node in done:
+            continue
+        done.add(node)
+        if node == goal:
+            return _rebuild(parent, goal)
+        for nxt, w in graph[node].items():
+            nd = d + w
+            if nd < dist.get(nxt, float("inf")):
+                dist[nxt] = nd
+                parent[nxt] = node
+                heapq.heappush(heap, (nd, nxt))
+    return None
+
+def _rebuild(parent, goal):
+    path = []
+    while goal is not None:
+        path.append(goal)
+        goal = parent[goal]
+    return path[::-1]
+
+ALGORITHMS = {
+    "1": ("Breadth-First Search (fewest stops)", bfs),
+    "2": ("Dijkstra's Algorithm (shortest distance)", dijkstra),
+}
+
+# ---------------------------------------------------------------- validation
+def is_valid_route(graph, path):
+    """Valid only if every consecutive pair has an edge in the travel direction."""
+    return bool(path) and all(b in graph[a] for a, b in zip(path, path[1:]))
+
+def route_distance(graph, path):
+    return sum(graph[a][b] for a, b in zip(path, path[1:]))
+
+# ---------------------------------------------------------------- console UI
+def choose(prompt, options):
+    """options: dict key -> label. Loops until valid key entered."""
+    while True:
+        for k, label in options.items():
+            print(f"  {k}. {label}")
+        pick = input(prompt).strip()
+        if pick in options:
+            return pick
+        print("Invalid choice, please try again.\n")
+
+def main():
+    places = sorted(GRAPH)
+    place_menu = {str(i): p for i, p in enumerate(places, 1)}
+    print("=== Riverton Municipality Route Finder ===")
+    print("One-way streets:")
+    for a, b, w in ONE_WAY_EDGES:
+        print(f"  {a} -> {b} ({w} km)")
+    while True:
+        print("\nSelect starting location (Point A):")
+        a = place_menu[choose("Enter number: ", place_menu)]
+        print("\nSelect destination (Point B):")
+        b = place_menu[choose("Enter number: ", place_menu)]
+        print("\nSelect algorithm:")
+        key = choose("Enter number: ", {k: v[0] for k, v in ALGORITHMS.items()})
+        name, algo = ALGORITHMS[key]
+
+        print(f"\n{name}: {a} -> {b}")
+        path = algo(GRAPH, a, b)
+        if path is None:
+            print("No route exists between these locations.")
+        else:
+            assert is_valid_route(GRAPH, path)
+            print("Route: " + " -> ".join(path))
+            print(f"Stops: {len(path) - 1} | Distance: {route_distance(GRAPH, path):.1f} km")
+
+        if input("\nFind another route? (y/n): ").strip().lower() != "y":
+            print("Goodbye!")
+            break
+
+if __name__ == "__main__":
+    main()
